@@ -1,10 +1,10 @@
 # agent-pipeline — `ap`
 
-Trang cài đặt `ap` — app một-máy của agent-pipeline. Mỗi GitHub Release ở repo này đính kèm đúng một **release artifact** — zip nguyên cây `dist\` (`ap.exe` + `gui\` + `electron\`) của một phiên bản, khoảng 100–130 MB nén. Zip mang theo **Runtime Electron** nên máy đích không cần checkout, không cần `AP_ELECTRON`: cài xong là bare `ap` mở được Dashboard. Cài ap là dán một khối PowerShell: tải bản mới nhất, giải nén vào **install directory** cố định, ghi user PATH. Không cần quyền admin, không cần token, không cần `gh`.
+Trang cài đặt `ap` — app một-máy của agent-pipeline. Mỗi GitHub Release ở repo này đính kèm đúng một **release artifact** — zip chứa đúng một file `ap.exe` của một phiên bản. Máy đích không cần checkout: cài xong là `ap <lệnh>` chạy CLI headless. Gọi `ap` không tham số trên console mà cả stdout lẫn stdin là TTY mở TUI quan sát bố cục Master–Detail (ADR 0087). Console thiếu một kênh TTY in usage. Cài ap là dán một khối PowerShell: tải bản mới nhất, giải nén vào **install directory** cố định, ghi user PATH. Không cần quyền admin, không cần token, không cần `gh`.
 
 ## Điều kiện tiên quyết
 
-Windows + `pwsh` 7 + `gh` + `git` + omp + Orca (host của mọi run window). ap không cross-platform. Cài xong chạy `ap doctor` để máy tự khai còn thiếu gì.
+Windows + `pwsh` 7 + `gh` + `git` + agent CLI (`omp` mặc định, hoặc `agy`) + Orca (host của mọi run window). ap không cross-platform. Cài xong chạy `ap doctor` để máy tự khai còn thiếu gì.
 
 ## Cài đặt
 
@@ -46,15 +46,15 @@ Mở một terminal **mới** (PATH chỉ đổi cho tiến trình khởi độn
 ap doctor
 ```
 
-`ap doctor` kiểm `gh`, `git`, `pwsh`, Orca host và PATH của install directory — in từng mục `OK`/`THIẾU` kèm gợi ý khắc phục, exit code phản ánh có mục nào thiếu. Sửa hết `THIẾU` trước khi chạy issue đầu tiên. `ap version` in phiên bản ap đang chạy khi cần đối chiếu.
+`ap doctor` kiểm `gh`, `git`, `pwsh`, Orca host, PATH của install directory, mục logon của nhà và các agent CLI cấu hình ở tầng máy. Lệnh in từng mục bắt buộc là `OK` hoặc `THIẾU` kèm gợi ý khắc phục. Agent CLI không bắt buộc theo cấu hình máy chỉ in dòng thông tin. Dòng thông tin đó không đổi exit code. Mục logon THIẾU đếm vào exit code khi daemon bật. Khi daemon tắt hoặc exe đang chạy là bản dev, dòng ấy chỉ là thông tin. Sửa hết `THIẾU` trước khi chạy issue đầu tiên. `ap version` in phiên bản ap đang chạy khi cần đối chiếu.
 
 ## SmartScreen — exe chưa ký
 
 ap chưa ký số, nên lần đầu chạy `ap.exe` Windows có thể hiện hộp thoại "Windows protected your PC" với nhà phát hành "Unknown publisher". Đây là cảnh báo trên file tải về, không phải virus. Bốn cách bỏ:
 
 1. Ngay ở hộp thoại: bấm "More info" rồi "Run anyway".
-2. Bỏ mark ở chính file zip **trước khi giải nén**: chuột phải file `ap-<version>-win-x64.zip` vừa tải → Properties → tab General → tích "Unblock" → OK, rồi mới giải nén. Cách này sạch mark cho cả cây một lượt.
-3. Bỏ mark sau khi cài: chuột phải `ap.exe` (và file trong `gui\` / `electron\` nếu bị chặn) → Properties → tab General → tích "Unblock" → OK.
+2. Bỏ mark ở chính file zip **trước khi giải nén**: chuột phải file `ap-<version>-win-x64.zip` vừa tải → Properties → tab General → tích "Unblock" → OK, rồi mới giải nén. Cách này sạch mark ngay từ file nguồn.
+3. Bỏ mark sau khi cài: chuột phải `ap.exe` → Properties → tab General → tích "Unblock" → OK.
 4. Nếu Windows từ chối chạy app ngoài Microsoft Store: Settings → Apps → Advanced app settings → "Choose where to get apps" → Anywhere.
 
 ## Nâng cấp
@@ -63,7 +63,7 @@ ap chưa ký số, nên lần đầu chạy `ap.exe` Windows có thể hiện h�
 ap upgrade
 ```
 
-`ap upgrade` hỏi release artifact mới nhất rồi thay nội dung install directory (rename dance xử lý exe đang chạy). **Đóng Dashboard trước khi nâng cấp**: cửa sổ đang mở giữ khoá `electron.exe` trong install directory, lượt `ap upgrade` lúc đó fail an toàn — install directory nguyên vẹn, chỉ có dòng lỗi. Đã là bản mới nhất thì no-op thành công. Nâng cấp chỉ đụng máy — giữ nguyên `AP_HOME` (global queue, danh sách repo registration, Runner log) lẫn Contract. Sau khi cài, ap còn tự chạy update check tối đa một lần mỗi ngày và in đúng một dòng nhắc khi có bản mới.
+`ap upgrade` hỏi release artifact mới nhất rồi thay nội dung install directory (rename dance xử lý exe đang chạy). Đã là bản mới nhất thì no-op thành công. Lượt nâng cấp không cờ chạy trọn trong process. Nó ghi `maintenance-flag.json` trong `AP_HOME` — file state duy nhất lượt ghi ở đó. Nó chờ hai Runner đỗ ở ranh giới pha (trần 12 giờ). Sau khi thay nội dung install directory, nó bỏ cờ rồi mở lại hai Runner từ exe mới. Bước mở lại ghi Claim và Runner log. Global queue, merge queue và danh sách repo registration không bị đụng. Contract giữ nguyên. Sau khi cài, ap còn tự chạy update check tối đa một lần mỗi ngày và in đúng một dòng nhắc khi có bản mới.
 
 ## Tải bản cũ thủ công
 
